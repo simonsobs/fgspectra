@@ -11,6 +11,17 @@ from . import power as fgp
 from .model import Model
 
 
+def _cross_ell(f1_nu, f2_nu, cl):
+    """Product of two SEDs and a power spectrum
+
+    Same as ``np.einsum("l...i,l...j,...l->...ijl", f1_nu, f2_nu, cl)``, but faster
+    because only two arrays are multiplied at a time, with ell contiguous in memory.
+    """
+    f1_nu = np.ascontiguousarray(np.moveaxis(f1_nu, 0, -1))
+    f2_nu = np.ascontiguousarray(np.moveaxis(f2_nu, 0, -1))
+    return np.einsum("...il,...jl->...ijl", f1_nu * cl[..., np.newaxis, :], f2_nu)
+
+
 class Sum(Model):
     """Sum the cross-spectra of uncorrelated components"""
 
@@ -141,7 +152,7 @@ class FactorizedCrossSpectrum(Model):
         if f_nu.shape[0] != cl.shape[-1] or (f_nu.shape[0] == 1 and cl.shape[-1] == 1):
             f_nu = f_nu[np.newaxis]
 
-        return np.einsum("l...i,l...j,...l->...ijl", f_nu, f_nu, cl)
+        return _cross_ell(f_nu, f_nu, cl)
 
 
 class FactorizedCrossSpectrumTE(Model):
@@ -245,7 +256,7 @@ class FactorizedCrossSpectrumTE(Model):
         ):
             fE_nu = fE_nu[np.newaxis]
 
-        return np.einsum("l...i,l...j,...l->...ijl", fT_nu, fE_nu, cl)
+        return _cross_ell(fT_nu, fE_nu, cl)
 
 
 class DecorrelatedFactorizedCrossSpectrum(Model):
@@ -419,7 +430,10 @@ class CorrelatedFactorizedCrossSpectrum(FactorizedCrossSpectrum):
         if f_nu.shape[1] != cl.shape[-1] or (f_nu.shape[1] == 1 and cl.shape[-1] == 1):
             f_nu = f_nu[:, np.newaxis]
 
-        return np.einsum("kl...i,nl...j,...knl->...ijl", f_nu, f_nu, cl)
+        # same as einsum("kl...i,nl...j,...knl->...ijl", f_nu, f_nu, cl), but faster
+        f_nu = np.ascontiguousarray(np.moveaxis(f_nu, 1, -1))
+        f_cl = np.einsum("n...jl,...knl->k...jl", f_nu, cl)
+        return np.einsum("k...il,k...jl->...ijl", f_nu, f_cl)
 
 
 class PowerLaw(FactorizedCrossSpectrum):
