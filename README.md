@@ -28,8 +28,8 @@ We'll eventually pull in code/reference material from
 * [Erminia/Jo's multifrequency likelihood on Lambda](https://lambda.gsfc.nasa.gov/product/act/act_fulllikelihood_get.cfm)
 
 ## Dependencies
-* Python > 3
-* numpy / scipy
+* Python >= 3.10
+* NumPy, SciPy and PyYAML
 
 ## Installing
 Since we're still putting this together, just install in developer mode for now.

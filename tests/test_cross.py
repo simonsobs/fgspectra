@@ -35,3 +35,28 @@ def test_ell_dependent_sed(nell, dims):
     cls = rng.normal(size=dims + (3, 3, nell))
     with pytest.raises(ValueError):
         fgc.CorrelatedFactorizedCrossSpectrum(returns(seds), returns(cls)).eval()
+
+
+def test_frequency_axis_is_not_ell():
+    sed = np.arange(1.0, 4.0)
+    cl = np.arange(1.0, 7.0).reshape(2, 3)
+    auto = fgc.FactorizedCrossSpectrum(lambda: sed, lambda: cl)
+    aac(auto(), np.einsum("i,j,bl->bijl", sed, sed, cl))
+
+    chromatic = np.arange(9.0).reshape(3, 3)
+    cross = fgc.FactorizedCrossSpectrumTE(lambda: sed, lambda: chromatic, lambda: cl)
+    aac(cross(), np.einsum("i,lj,bl->bijl", sed, chromatic, cl))
+
+    seds = np.stack([sed, sed**2])
+    cls = np.arange(12.0).reshape(2, 2, 3)
+    correlated = fgc.CorrelatedFactorizedCrossSpectrum(lambda: seds, lambda: cls)
+    aac(correlated(), np.einsum("ki,nj,knl->ijl", seds, seds, cls))
+
+
+def test_batch_axes():
+    rng = np.random.default_rng(1)
+    temp = rng.normal(size=(4, 2, 1, 3))
+    pol = rng.normal(size=(4, 1, 5, 2))
+    cl = rng.normal(size=(5, 4))
+    cross = fgc.FactorizedCrossSpectrumTE(lambda: temp, lambda: pol, lambda: cl)
+    aac(cross(), np.einsum("l...i,l...j,...l->...ijl", temp, pol, cl), atol=1e-14)

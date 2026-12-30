@@ -11,6 +11,16 @@ from . import power as fgp
 from .model import Model
 
 
+def _with_ell(sed, nell):
+    """Add an ell axis to the SED, unless its first axis is already ell
+
+    A one-dimensional SED only depends on frequency, even if nfreq == nell.
+    """
+    if sed.ndim == 1 or nell == 1 or sed.shape[0] != nell:
+        return sed[np.newaxis]
+    return sed
+
+
 def _cross_ell(f1_nu, f2_nu, cl):
     """Product of two SEDs and a power spectrum
 
@@ -91,7 +101,8 @@ class FactorizedCrossSpectrum(Model):
     Parameters
     ----------
     sed : callable
-        :math:`f(\nu)`. It returns an array with shape ``(..., freq)``.
+        :math:`f(\nu)`. Returns ``(..., freq)`` or ``(ell, ..., freq)``
+        for an ell-dependent bandpass.
         It can be :class:`fgspectra.frequency.SED`.
     cl : callable
         :math:`C_\ell`. It returns an array with shape ``(..., ell)``.
@@ -148,9 +159,7 @@ class FactorizedCrossSpectrum(Model):
         cl = self._cl(**cl_kwargs)
         if len(f_nu.shape) == len(cl.shape) == 1:
             return np.outer(f_nu, f_nu)[:, :, np.newaxis] * cl
-        # f_nu.shape can be either [freq] or [ell, freq]
-        if f_nu.shape[0] != cl.shape[-1] or (f_nu.shape[0] == 1 and cl.shape[-1] == 1):
-            f_nu = f_nu[np.newaxis]
+        f_nu = _with_ell(f_nu, cl.shape[-1])
 
         return _cross_ell(f_nu, f_nu, cl)
 
@@ -169,11 +178,11 @@ class FactorizedCrossSpectrumTE(Model):
     ----------
     sedT : callable
         The temperature SED :math:`f^T(\nu)`.
-        It returns an array with shape ``(..., freq)``.
+        Returns ``(..., freq)`` or ``(ell, ..., freq)`` for an ell-dependent bandpass.
         It can be :class:`fgspectra.frequency.SED`.
     sedE : callable
         The E mode SED :math:`f^E(\nu)`.
-        It returns an array with shape ``(..., freq)``.
+        Returns ``(..., freq)`` or ``(ell, ..., freq)`` for an ell-dependent bandpass.
         It can be :class:`fgspectra.frequency.SED`.
     cl_args : callable
         :math:`C_\ell`. It returns an array with shape ``(..., ell)``.
@@ -246,15 +255,8 @@ class FactorizedCrossSpectrumTE(Model):
         if len(fT_nu.shape) == len(fE_nu.shape) == len(cl.shape) == 1:
             return np.outer(fT_nu, fE_nu)[:, :, np.newaxis] * cl
 
-        # f_nu.shape can be either [freq] or [ell, freq]
-        if fT_nu.shape[0] != cl.shape[-1] or (
-            fT_nu.shape[0] == 1 and cl.shape[-1] == 1
-        ):
-            fT_nu = fT_nu[np.newaxis]
-        if fE_nu.shape[0] != cl.shape[-1] or (
-            fE_nu.shape[0] == 1 and cl.shape[-1] == 1
-        ):
-            fE_nu = fE_nu[np.newaxis]
+        fT_nu = _with_ell(fT_nu, cl.shape[-1])
+        fE_nu = _with_ell(fE_nu, cl.shape[-1])
 
         return _cross_ell(fT_nu, fE_nu, cl)
 
@@ -281,7 +283,8 @@ class DecorrelatedFactorizedCrossSpectrum(Model):
     Parameters
     ----------
     sed : callable
-        :math:`f(\nu)`. It returns an array with shape ``(..., freq)``.
+        :math:`f(\nu)`. Returns ``(..., freq)`` or ``(ell, ..., freq)``
+        for an ell-dependent bandpass.
         It can be :class:`fgspectra.frequency.SED`.
     cl : callable
         :math:`C_\ell`. It returns an array with shape ``(..., ell)``.
@@ -367,8 +370,7 @@ class DecorrelatedFactorizedCrossSpectrum(Model):
 
         f_nu = self._sed(**sed_kwargs)
         cl = self._cl(**cl_kwargs)
-        if f_nu.shape[0] != cl.shape[-1] or (f_nu.shape[0] == 1 and cl.shape[-1] == 1):
-            f_nu = f_nu[np.newaxis]
+        f_nu = _with_ell(f_nu, cl.shape[-1])
 
         res = np.einsum("ij,l...i,l...j,...l->...ijl", decorrelation, f_nu, f_nu, cl)
 
@@ -390,7 +392,8 @@ class CorrelatedFactorizedCrossSpectrum(FactorizedCrossSpectrum):
     Parameters
     ----------
     sed : callable
-        :math:`f(\nu)`. It returns an array with shape ``(comp, ..., freq)``.
+        :math:`f(\nu)`. Returns ``(comp, ..., freq)`` or ``(comp, ell, ..., freq)``
+        for an ell-dependent bandpass.
         It can be :class:`fgspectra.frequency.SED`.
     cl_args : callable
         :math:`C_\ell`. It returns an array with shape
@@ -427,7 +430,8 @@ class CorrelatedFactorizedCrossSpectrum(FactorizedCrossSpectrum):
         f_nu = self._sed(**sed_kwargs)
         cl = self._cl(**cl_kwargs)
         # verifying that sed.shape[1] is ell, otherwise adding newaxis
-        if f_nu.shape[1] != cl.shape[-1] or (f_nu.shape[1] == 1 and cl.shape[-1] == 1):
+        # (a two-dimensional SED is [comp, freq], even if nfreq == nell)
+        if f_nu.ndim == 2 or cl.shape[-1] == 1 or f_nu.shape[1] != cl.shape[-1]:
             f_nu = f_nu[:, np.newaxis]
 
         # same as einsum("kl...i,nl...j,...knl->...ijl", f_nu, f_nu, cl), but faster

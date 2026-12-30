@@ -95,7 +95,7 @@ class FreqModel(Model):
                 # In case transmittance has shape [freq, ell], the SED f has to be trasposed
                 # to perform the integration in frequency
                 sed = self.eval(nu=nu, **kw)
-                if sed.ndim == 1:
+                if transmittance.shape[:-1] == sed.shape == (len(nu),):
                     # same as the trapezoid below, much faster as a matrix product
                     integral = (sed * _trapezoid_weights(nu)) @ transmittance
                 else:

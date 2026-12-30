@@ -63,3 +63,15 @@ def test_ell_dependent_bandpass():
     dnu = np.diff(nu)[:, np.newaxis]
     ref = np.sum(dnu * (integrand[1:] + integrand[:-1]) / 2, axis=0)
     aac(sed(nu=[[nu, transmittance]], **pars), ref[:, np.newaxis], rtol=1e-13)
+
+
+def test_bandpass_broadcasting():
+    nu = np.array([112.0, 96.0, 90.0])
+    sed = ModifiedBlackBody(nu_0=150.0, temp=9.6, beta=2.2)
+    rng = np.random.default_rng(123)
+    for shape in [(1, 4), (3, 3, 4), (3, 4)]:
+        trans = rng.uniform(size=shape)
+        y = sed(nu=nu)[:, np.newaxis] * trans
+        dx = np.diff(nu).reshape((-1,) + (1,) * (y.ndim - 1))
+        ref = ((y[1:] + y[:-1]) * dx / 2).sum(axis=0)
+        aac(sed(nu=[[nu, trans]]), ref[..., np.newaxis], rtol=1e-13)
