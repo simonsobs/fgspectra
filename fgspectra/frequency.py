@@ -42,6 +42,15 @@ def _rj2cmb(nu):
     return (np.expm1(x) / x) ** 2 / np.exp(x)
 
 
+def _trapezoid_weights(x):
+    """Weights w for which w @ y is the trapezoidal integral of y(x)"""
+    dx = np.diff(x) / 2
+    w = np.zeros(len(x))
+    w[:-1] += dx
+    w[1:] += dx
+    return w
+
+
 class FreqModel(Model):
     def eval_bandpass(self, **kw):
         """Bandpass integrated version of eval()
@@ -85,9 +94,14 @@ class FreqModel(Model):
             else:
                 # In case transmittance has shape [freq, ell], the SED f has to be trasposed
                 # to perform the integration in frequency
-                integral = trapezoid(
-                    self.eval(nu=nu, **kw)[..., np.newaxis] * transmittance, nu, axis=0
-                )
+                sed = self.eval(nu=nu, **kw)
+                if transmittance.shape[:-1] == sed.shape == (len(nu),):
+                    # same as the trapezoid below, much faster as a matrix product
+                    integral = (sed * _trapezoid_weights(nu)) @ transmittance
+                else:
+                    integral = trapezoid(
+                        sed[..., np.newaxis] * transmittance, nu, axis=0
+                    )
 
             if res is None:
                 res = np.empty(integral.shape + (len(nus_transmittances),))

@@ -1,4 +1,4 @@
-from fgspectra.frequency import FreqModel
+from fgspectra.frequency import FreqModel, ModifiedBlackBody
 import numpy as np
 from numpy.testing import assert_allclose as aac
 
@@ -50,3 +50,28 @@ def test_bandpass_integration():
 
     for res, ref in zip(refs, ress):
         aac(res, ref)
+
+
+def test_ell_dependent_bandpass():
+    # unevenly spaced frequencies, compared with the explicit integral
+    rng = np.random.default_rng(0)
+    nu = np.sort(rng.uniform(80.0, 110.0, 12))
+    transmittance = rng.uniform(size=(12, 7))
+    sed = ModifiedBlackBody()
+    pars = {"nu_0": 150.0, "temp": 9.6, "beta": 2.2}
+    integrand = sed(nu=nu, **pars)[:, np.newaxis] * transmittance
+    dnu = np.diff(nu)[:, np.newaxis]
+    ref = np.sum(dnu * (integrand[1:] + integrand[:-1]) / 2, axis=0)
+    aac(sed(nu=[[nu, transmittance]], **pars), ref[:, np.newaxis], rtol=1e-13)
+
+
+def test_bandpass_broadcasting():
+    nu = np.array([112.0, 96.0, 90.0])
+    sed = ModifiedBlackBody(nu_0=150.0, temp=9.6, beta=2.2)
+    rng = np.random.default_rng(123)
+    for shape in [(1, 4), (3, 3, 4), (3, 4)]:
+        trans = rng.uniform(size=shape)
+        y = sed(nu=nu)[:, np.newaxis] * trans
+        dx = np.diff(nu).reshape((-1,) + (1,) * (y.ndim - 1))
+        ref = ((y[1:] + y[:-1]) * dx / 2).sum(axis=0)
+        aac(sed(nu=[[nu, trans]]), ref[..., np.newaxis], rtol=1e-13)
